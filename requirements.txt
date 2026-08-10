@@ -1,0 +1,16 @@
+# 时空序列纠错项目依赖
+# 核心向量数据库
+lancedb>=0.10.0
+pyarrow>=15.0.0
+
+# 数据处理与科学计算
+numpy>=1.24.0
+pandas>=2.0.0
+# 向量化与嵌入（可选，用于相似度检索）
+# sentence-transformers>=2.2.0
+
+# 时间处理
+python-dateutil>=2.8.0
+
+# 测试
+pytest>=7.0.0

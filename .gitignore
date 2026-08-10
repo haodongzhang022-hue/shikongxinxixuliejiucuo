@@ -1,0 +1,13 @@
+# 数据与缓存
+*.db
+*.lance
+demo_factstore/
+factstore/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# 环境
+.venv/
+venv/
+*.egg-info/
