@@ -51,17 +51,21 @@ def main():
     print(f"\n[3] 歧义检测：发现 {len(conflicts)} 处潜在冲突")
 
     # 5. 自动纠错（针对有歧义的时空键）
-    print("\n[4] 自动纠错与可信度判定：")
+    print("\n[4] 自动纠错与可信度判定（含异文同义自动合并）：")
     for conflict in conflicts:
         records = conflict["records"]
         result = engine.apply_correction(records)
         print(f"  · 空间 {conflict['space']} → 状态：{result.status}，可信度：{result.confidence:.0%}")
+        if result.synonym_merged:
+            print("      ✓ 已自动合并异文同义（措辞不同但指向同一事实的多来源表述）")
         for line in result.rationale:
             print(f"      {line}")
         if result.alternatives:
             print("      并列候选（未确认真实前并列保留）：")
             for a in result.alternatives:
-                print(f"          - {a['claim']} ({a['confidence']:.0%})")
+                syn = a.get("synonyms") or []
+                syn_txt = f"（已合并同义：{'、'.join(syn)}）" if syn else ""
+                print(f"          - {a['claim']} ({a['confidence']:.0%}){syn_txt}")
 
     # 6. 纠错后重新排列展示
     print("\n[5] 纠错后的唯一事实库（时空排列视图）：")

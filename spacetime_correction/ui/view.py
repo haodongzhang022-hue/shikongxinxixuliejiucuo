@@ -55,6 +55,8 @@ class SpacetimeView:
                 if alts:
                     lines.append("      └ 并列候选（未确认真实）：")
                     for a in alts:
-                        lines.append(f"          · {a.get('claim')} ({a.get('confidence',0):.0%})")
+                        syn = a.get("synonyms") or []
+                        syn_txt = f" （已合并同义：{'、'.join(syn)}）" if syn else ""
+                        lines.append(f"          · {a.get('claim')} ({a.get('confidence',0):.0%}){syn_txt}")
             lines.append("")
         return "\n".join(lines)
