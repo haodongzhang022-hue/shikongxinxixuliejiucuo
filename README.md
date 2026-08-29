@@ -52,7 +52,9 @@ python examples/demo.py
 
 ```
 spacetime_correction/
-├── core/          # 时空对齐核心模型（时间序列、空间键、规范化）
+├── config/        # 统一配置中心（阈值/路径/来源权重收敛）
+├── sources/       # 来源注册中心（带元数据的数据源管理）
+├── core/          # 时空对齐核心模型（TimePoint + TimeRange + 空间键 + 规范化）
 ├── storage/       # LanceDB 唯一事实库存储层
 ├── ingest/        # 多源信息采集与自动化入库
 ├── correction/    # 异文同义合并、歧义检测、自动纠错、可信度评分、并列机制

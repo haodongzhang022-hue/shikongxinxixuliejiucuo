@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional
 
 from spacetime_correction.storage.fact_store import FactStore
 from spacetime_correction.correction.semantics import SemanticMatcher
+from spacetime_correction.config import CorrectionConfig
 
 
 @dataclass
@@ -69,10 +70,15 @@ class CorrectionEngine:
 
     def __init__(self, store: FactStore,
                  reputation: Optional[SourceReputation] = None,
-                 matcher: Optional[SemanticMatcher] = None):
+                 matcher: Optional[SemanticMatcher] = None,
+                 config: Optional[CorrectionConfig] = None):
         self.store = store
-        self.reputation = reputation or SourceReputation()
-        self.matcher = matcher or SemanticMatcher()
+        self.config = config or CorrectionConfig()
+        self.reputation = reputation or SourceReputation(custom=self.config.source_weights or None)
+        self.matcher = matcher or SemanticMatcher(
+            light_threshold=self.config.light_similarity_threshold,
+            vector_threshold=self.config.vector_similarity_threshold,
+        )
 
     def detect_conflicts(self) -> List[Dict[str, Any]]:
         """扫描唯一事实库，检测存在歧义/冲突的时空键。
@@ -172,7 +178,7 @@ class CorrectionEngine:
             1 for s in claim_sources[top_claim]
             if self.reputation.weight(s) >= 0.8
         )
-        if margin > 0.3 and authoritative >= 1:
+        if margin > self.config.confirm_margin and authoritative >= self.config.authoritative_min:
             status = "confirmed"
             rationale = [
                 f"来源可信度加权后，'{top_claim}' 以 {confidence:.0%} 置信度领先，"

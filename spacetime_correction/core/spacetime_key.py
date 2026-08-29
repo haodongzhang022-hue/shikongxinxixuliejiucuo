@@ -194,14 +194,17 @@ class SpaceTimeKey:
 
     这是对齐"自古以来信息"的统一坐标。
     """
-    time: TimePoint
+    time: "TimePoint | TimeRange"
     space: SpaceAddress
     context: str = ""  # 可选的附加语境（如"人口"、"疆域"、"名称沿革"）
 
     def to_fingerprint(self) -> str:
         """生成时空键的确定性指纹，用于唯一事实库的去重与索引。"""
-        time_key = f"BCE:{self.time.bce_year}" if self.time.bce_year else self.time.value.isoformat()
-        raw = f"{time_key}|{self.time.precision}|{self.space.name}|{self.context}"
+        if isinstance(self.time, TimeRange):
+            time_key = self.time.to_fingerprint()
+        else:
+            time_key = f"BCE:{self.time.bce_year}" if self.time.bce_year else self.time.value.isoformat()
+        raw = f"{time_key}|{self.space.name}|{self.context}"
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
 
     def serialize(self) -> dict:
@@ -214,3 +217,96 @@ class SpaceTimeKey:
 
     def __str__(self):
         return f"SpaceTimeKey({self.time.label} @ {self.space.name})"
+
+
+# ---------------------------------------------------------------------------
+# 时间序列建模增强：TimeRange（时间区间）
+# ---------------------------------------------------------------------------
+# 项目的核心思想是"唯一时间序列"，但原始实现仅支持单一时间点（TimePoint）。
+# 历史信息常以"时间段/时期/朝代/年代跨度"表达（如"两汉时期"、"公元前221年—前206年"），
+# 需要时间区间建模才能完整对齐"自古以来"的信息序列。
+# 这里补充 TimeRange 以表达时间跨度的对齐，保持与 TimePoint 一致的精度语义。
+
+@dataclass(frozen=True)
+class TimeRange:
+    """一个时间区间（用于表达时期/朝代/年代跨度）。
+
+    与 TimePoint 类似，但携带起止两个端点；两端点可为公元前标记。
+    用于把"某时期/某朝代"的历史信息对齐到统一时间序列。
+    """
+    start: Optional[TimePoint] = None   # 起始端点（None 表示无明确起点/更早）
+    end: Optional[TimePoint] = None     # 结束端点（None 表示延续至今/更晚）
+    label: str = ""                     # 原始文本标签，如"两汉时期"
+
+    def __post_init__(self):
+        if not self.label:
+            if self.start and self.end:
+                object.__setattr__(self, "label", f"{self.start.label}—{self.end.label}")
+            elif self.start:
+                object.__setattr__(self, "label", f"自{self.start.label}起")
+            elif self.end:
+                object.__setattr__(self, "label", f"至{self.end.label}止")
+
+    def to_fingerprint(self) -> str:
+        """生成时间区间的确定性指纹（用于对齐键的一部分）。"""
+        start_key = (f"BCE:{self.start.bce_year}" if self.start and self.start.bce_year
+                     else (self.start.value.isoformat() if self.start else "*"))
+        end_key = (f"BCE:{self.end.bce_year}" if self.end and self.end.bce_year
+                   else (self.end.value.isoformat() if self.end else "*"))
+        return f"{start_key}~{end_key}"
+
+    def contains(self, other: "TimePoint") -> bool:
+        """判断某时间点是否落在此区间内（含端点，公元前按年份比较）。"""
+        def _year(tp: Optional[TimePoint]):
+            if tp is None:
+                return None
+            return -tp.bce_year if tp.bce_year else tp.value.year
+        y = _year(other)
+        sy, ey = _year(self.start), _year(self.end)
+        if sy is not None and y < sy:
+            return False
+        if ey is not None and y > ey:
+            return False
+        return True
+
+    def serialize(self) -> dict:
+        return {
+            "start": self.start.serialize() if self.start else None,
+            "end": self.end.serialize() if self.end else None,
+            "label": self.label,
+        }
+
+    def __str__(self):
+        return f"TimeRange({self.label})"
+
+
+def parse_time_range(time_desc: str) -> Optional[TimeRange]:
+    """从时间描述文本中解析时间区间（时期/朝代/年代跨度）。
+
+    支持两种常见写法：
+      - "X—Y" / "X-Y" / "X至Y" / "X到Y" 形式的时间跨度
+      - "朝代/时期" 类描述（由调用方通过别名表补充，此处返回 None 表示无法解析）
+    解析失败返回 None，交由调用方回退到 TimePoint。
+    """
+    import re
+    s = time_desc.strip()
+    # 识别跨度连接符
+    m = re.split(r"(?:—|－|–|-|至|到)", s)
+    if len(m) >= 2 and all(x.strip() for x in m[:2]):
+        from datetime import datetime
+        parts = []
+        for tok in m[:2]:
+            tok = tok.strip()
+            if not tok:
+                parts.append(None)
+                continue
+            try:
+                tp = TimePoint(value=tok, label=tok)
+            except Exception:
+                return None
+            parts.append(tp)
+        start, end = parts[0], parts[1]
+        if start is None and end is None:
+            return None
+        return TimeRange(start=start, end=end, label=s)
+    return None

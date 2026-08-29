@@ -66,3 +66,50 @@ SpacetimeView.render()      ← 时空排列 + 可信度 + 并列候选展示
 - **向量检索（部分已实现）**：已内置 `VectorSimilarity` 可选接入 sentence-transformers，对 claim 做语义相似度支持"异文同义"合并；进一步可引入向量索引实现批量语义检索。
 - **自动探索**：接入外部数据源（如维基/史籍 API），对 contested 条目自动补充证据。
 - **时空图谱**：将并列候选与证据链建图，可视化纠错过程。
+
+---
+
+## 五、框架完善（v0.2.0）
+
+针对主干框架初版（v0.1.0）暴露的扩展性与可维护性问题，本次架构完善补齐以下四层：
+
+### 5.1 统一配置中心 `config/`
+- 收敛散落在各模块的硬编码阈值、路径、权重为**单一配置中心**。
+- `Config` 聚合 `CorrectionConfig`（异文同义阈值/裁决阈值/来源权重）、
+  `StorageConfig`（LanceDB 路径/表名）、`IngestConfig`（初始置信度/来源开关）。
+- 支持 `Config.from_dict()` 用嵌套字典覆盖默认值，避免魔法数字散落。
+- **依赖方向**：`correction/engine` 从配置读取阈值，不再硬编码。
+
+### 5.2 来源注册中心 `sources/`
+- 将零散 `DataSource` 收敛为**带元数据的统一注册中心** `SourceRegistry`。
+- `SourceSpec` 记录每类来源的类别 id、可读名称、可信度级别（与纠错层 `SourceReputation` 权重键对齐）、启用开关。
+- 支持按类别注册工厂、按启用状态批量实例化，为接入真实数据源（维基/史籍 API）预留扩展点。
+- 提供进程级默认注册中心 `get_registry()` 与便捷注册函数 `register_source()`。
+
+### 5.3 时间序列建模增强 `TimeRange`
+- 补齐项目核心思想"**唯一时间序列**"的建模缺口：初版仅支持单一时间点 `TimePoint`，无法表达时期/朝代/年代跨度。
+- 新增 `TimeRange`（起止端点 + 标签 + 确定性指纹 + 区间包含判定）。
+- `parse_time_range()` 解析"X—Y/至/到"形式的年代跨度。
+- `SpaceTimeAligner.align_range()` 支持时间序列（区间）对齐，`SpaceTimeKey.time` 兼容 `TimePoint | TimeRange`。
+
+### 5.4 可观测与可追溯
+- 纠错决策的阈值、来源权重全部可配置化，决策过程可复现、可调整。
+- 每轮纠错写入 `correction_history`，异文同义合并、并列候选、裁决依据均可回溯。
+
+### 5.5 目录结构（完善后）
+
+```
+spacetime_correction/
+├── config/        # [新增] 统一配置中心
+├── sources/       # [新增] 来源注册中心
+├── core/          # 时空键核心（TimePoint + TimeRange + SpaceAddress + SpaceTimeKey）
+├── storage/       # LanceDB 唯一事实库存储层
+├── ingest/        # 多源信息采集与自动化入库
+├── correction/    # 异文同义合并、歧义检测、自动纠错、并列机制
+└── ui/            # 信息排列与展示层
+```
+
+### 5.6 扩展方向（后续）
+- **纠错策略插件化**：将裁决规则从 `CorrectionEngine` 中抽象为可插拔策略，支持按领域定制。
+- **真实数据源接入**：通过 `SourceRegistry` 注册维基/史籍 API 工厂，对 contested 条目自动补证。
+- **时间序列检索**：基于 `TimeRange` 的区间查询与朝代→公元映射表。
